@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertas-data
+  annotations:
+    # The Telegram subscribers live here. Apps run with prune: true, so
+    # without this, removing the manifest would delete the claim and the data.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
