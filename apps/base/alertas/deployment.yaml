@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertas
+spec:
+  # Exactly one: Telegram allows a single getUpdates consumer per bot, and
+  # SQLite wants a single writer.
+  replicas: 1
+  # RWO volume: never run the old and new pod at the same time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: alertas
+
+  template:
+    metadata:
+      labels:
+        app: alertas
+
+    spec:
+      securityContext:
+        # distroless/static-debian12:nonroot's built-in user
+        fsGroup: 65532
+        runAsUser: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: alertas
+          image: ghcr.io/rodolfonuneslopes/alertas:0.1.1
+
+          # DB_PATH defaults to /data/alertas.db in the image; every other
+          # setting keeps its default (alertas README → Configuration).
+          env:
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: alertas-telegram
+                  key: TELEGRAM_BOT_TOKEN
+
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+
+          ports:
+            - containerPort: 8888
+              protocol: TCP
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            # Writes go only to /data (SQLite) and /tmp (SQLite's temporary
+            # files), both mounted below.
+            readOnlyRootFilesystem: true
+
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+
+          # /healthz answers 200 while the process is up, even if IPMA or
+          # Telegram is down, so an upstream outage never restarts the pod.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8888
+            initialDelaySeconds: 2
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8888
+            initialDelaySeconds: 5
+            periodSeconds: 30
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: alertas-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+
+      restartPolicy: Always

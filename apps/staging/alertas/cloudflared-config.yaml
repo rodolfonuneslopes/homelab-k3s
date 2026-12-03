@@ -1,0 +1,12 @@
+tunnel: alertas
+credentials-file: /etc/cloudflared/creds/credentials.json
+
+# Metrics under /metrics and readiness under /ready.
+metrics: 0.0.0.0:2000
+no-autoupdate: true
+
+ingress:
+- hostname: alertas.nuneslopes.org
+  service: http://alertas:8888
+# Catch-all: anything else gets a 404.
+- service: http_status:404
